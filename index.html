@@ -32,9 +32,10 @@ textarea{min-height:64px}.sm{font-size:12px;white-space:pre-wrap}
 .ck{display:flex;align-items:center;gap:8px;margin:8px 0}.ck input{width:auto}
 .lg{background:var(--card);border-radius:10px;padding:6px 12px;margin:6px 0;font-size:14px;font-variant-numeric:tabular-nums}
 details{margin-top:14px}summary{padding:10px 0;font-weight:600}
+@media(min-width:700px){.w{max-width:900px}.wide4{grid-template-columns:repeat(4,1fr)}}
 </style></head><body><div class="w">
 <h1>Chip Go! capture tool</h1>
-<div class="mu">Prototype v0.2. Occupied (m) = total operator time with attention fully on the vehicle: expected driving and parking work plus problems. Attach is not counted as occupied (assumption).</div>
+<div class="mu">Prototype v0.2. Occupied (m) = total operator time with attention fully on the vehicle: expected driving and parking work plus problems. Attach counts as occupied (confirmed by Chris). For a drop-off, the request clock starts when the customer tells the vehicle to park.</div>
 <div id="app"></div>
 <div id="ex" style="display:none"><h2>Export</h2>
 <select id="tb" onchange="exp()"><option>visit</option><option>request</option><option>phase_event</option><option>operator_state_event</option><option>incident_event</option><option>handoff_event</option></select>
@@ -53,8 +54,8 @@ function ov(a,b,c,d){return Math.max(0,Math.min(b,d)-Math.max(a,c))}
 function fmt(s){s=Math.max(0,Math.round(s/1000));return Math.floor(s/60)+':'+('0'+s%60).slice(-2)}
 function calc(r){var T=r.t1||now(),cl=function(v){return v==null?T:v},m=0,im=0,sp=0,pm={};
  r.ops.forEach(function(o){var d=cl(o.e)-o.s;if(o.st=='occupied'){m+=d;if(o.rs=='issue')im+=d;r.ph.forEach(function(p){pm[p.p]=(pm[p.p]||0)+ov(o.s,cl(o.e),p.s,cl(p.e))})}if(o.st=='supervising')sp+=d});
- var f=r.ops.filter(function(o){return o.st=='occupied'})[0],w=T-r.t0;
- return{w:w,m:m,im:im,sp:sp,pm:pm,att:f?f.s-r.t0:null,ni:r.inc.filter(function(i){return i.k=='intervention'}).length,ns:r.inc.filter(function(i){return i.k=='safe_stop'}).length,nh:r.ho.length}}
+ var ap=r.ph.filter(function(p){return p.p=='attach'})[0],w=T-r.t0;
+ return{w:w,m:m,im:im,sp:sp,pm:pm,att:ap?cl(ap.e)-ap.s:null,ni:r.inc.filter(function(i){return i.k=='intervention'}).length,ns:r.inc.filter(function(i){return i.k=='safe_stop'}).length,nh:r.ho.length}}
 function cur(a){var c=S.cur;return c[a][c[a].length-1]}
 function snap(){U.hist.push(JSON.stringify(S.cur));if(U.hist.length>30)U.hist.shift()}
 function undo(){if(!U.hist.length)return;S.cur=JSON.parse(U.hist.pop());U.pend=null;done('undid last tap')}
@@ -65,7 +66,7 @@ function start(){var g=function(i){return document.getElementById(i).value};
  var last=S.reqs[S.reqs.length-1],t=now();S.n++;if(!S.dev)S.dev=Math.random().toString(36).slice(2,6).toUpperCase();
  var vis;if(S.cfg.type=='retrieval'&&last)vis=last.visit;else{S.vc=(S.vc||0)+1;vis='V-'+S.dev+'-'+S.vc}
  U.hist=[];U.pend=null;U.view='';
- S.cur={id:'R-'+S.dev+'-'+S.n,visit:vis,type:S.cfg.type,src:S.cfg.src,by:S.cfg.by,venue:S.cfg.venue,veh:S.cfg.veh,pass:S.cfg.pass,dist:g('ds'),vn:g('vn'),oid:S.cfg.op,t0:t,t1:null,status:'',notes:'',tz:-new Date().getTimezoneOffset(),ph:[{p:'attach',s:t,e:null,ps:false}],ops:[{st:'not_attached',rs:'',ld:1,s:t,e:null,oid:S.cfg.op}],inc:[],ho:[]};
+ S.cur={id:'R-'+S.dev+'-'+S.n,visit:vis,type:S.cfg.type,src:S.cfg.src,by:S.cfg.by,venue:S.cfg.venue,veh:S.cfg.veh,pass:S.cfg.pass,dist:g('ds'),vn:g('vn'),oid:S.cfg.op,t0:t,t1:null,status:'',notes:'',tz:-new Date().getTimezoneOffset(),ph:[{p:'attach',s:t,e:null,ps:false}],ops:[{st:'occupied',rs:'attach',ld:1,s:t,e:null,oid:S.cfg.op}],inc:[],ho:[]};
  done('request started')}
 function phase(p,ps){snap();var c=S.cur,t=now();cur('ph').e=t;c.ph.push({p:p,s:t,e:null,ps:!!ps});U.pend=null;done('phase '+p+(ps?' (parking search)':''))}
 function psearch(){var a=cur('ph');phase('arrival',!a.ps)}
@@ -88,10 +89,10 @@ function run(c){var p=cur('ph'),o=cur('ops'),h='',pi=0,ph=[['attach','Waiting fo
  ph.forEach(function(x,i){if(x[0]==p.p)pi=i});
  h+='<div class="top"><div class="bn '+(c.src=='real'?'real':'')+'">'+c.src.toUpperCase()+' data \u00b7 '+c.id+' \u00b7 '+c.type+'</div>';
  h+='<div class="k"><div><span class="mu">Elapsed (w, sec)</span><b id="cw"></b></div><div><span class="mu">Occupied (m, sec)</span><b id="cm"></b></div><div><span class="mu">m/w</span><b id="cr"></b></div></div>';
- h+=taplog(c)+'<div id="tt" class="mu" style="min-height:18px"></div><button onclick="undo()"'+(U.hist.length?'':' disabled')+' style="min-height:44px">Undo last tap ('+U.hist.length+')</button></div>';
- h+='<h2>Where is the trip now?</h2><div class="g">'+ph.map(function(x,i){return B(p.p==x[0]?'on':(i==pi+1?'nx':''),"phase('"+x[0]+"')",x[0],x[1])}).join('')+'</div>';
- if(p.p=='arrival')h+='<div style="margin-top:8px">'+B(p.ps?'on':'',"psearch()",p.ps?'Searching for a spot':'Start parking search',p.ps?'Tap when a spot is found':'Tap if the vehicle is circling or looking')+'</div>';
- h+='<h2>What is the operator doing right now?</h2><div class="g">'+[['not_attached','','Not connected yet','No operator in control'],['supervising','','Watching only','Not driving'],['occupied','planned_phase','Driving','Occupied: full attention, expected work'],['occupied','issue','Driving: problem','Occupied: full attention, something went wrong']].map(function(x){return B(o.st==x[0]&&o.rs==x[1]?'on':'',"op('"+x[0]+"','"+x[1]+"','"+x[2]+"')",x[2],x[3])}).join('')+'</div>';
+ h+=taplog(c)+'<div id="tt" class="mu" style="min-height:18px"></div><button onclick="undo()"'+(U.hist.length?'':' disabled')+' style="min-height:44px">Undo last tap ('+U.hist.length+') · key U</button></div>';
+ h+='<h2>Where is the trip now?</h2><div class="g wide4">'+ph.map(function(x,i){return B(p.p==x[0]?'on':(i==pi+1?'nx':''),"phase('"+x[0]+"')",x[0],x[1]+' · key '+(i+1))}).join('')+'</div>';
+ if(p.p=='arrival')h+='<div style="margin-top:8px">'+B(p.ps?'on':'',"psearch()",p.ps?'Searching for a spot':'Start parking search',p.ps?'Tap when a spot is found':'Tap if the vehicle is circling or looking · key F')+'</div>';
+ h+='<h2>What is the operator doing right now?</h2><div class="g wide4">'+[['occupied','attach','Connecting','Occupied: operator link being set up · key C'],['supervising','','Watching only','Not driving · key W'],['occupied','planned_phase','Driving','Occupied: full attention, expected work · key D'],['occupied','issue','Driving: problem','Occupied: full attention, something went wrong · key P']].map(function(x){return B(o.st==x[0]&&o.rs==x[1]?'on':'',"op('"+x[0]+"','"+x[1]+"','"+x[2]+"')",x[2],x[3])}).join('')+'</div>';
  h+='<h2>Vehicles the operator is holding (including this one)</h2><div class="g">'+B(o.ld==1?'on':'',"load(1)",'1 vehicle')+B(o.ld==2?'on':'',"load(2)",'2 vehicles')+'</div>';
  h+='<details'+(U.more?' open':'')+' ontoggle="U.more=this.open"><summary>More: handoff, notes, distance</summary>';
  h+='<label>Note for the next incident (optional)</label><input value="'+U.inn+'" oninput="U.inn=this.value">';
@@ -100,7 +101,7 @@ function run(c){var p=cur('ph'),o=cur('ops'),h='',pi=0,ph=[['attach','Waiting fo
  h+='<h2>Finish</h2><div class="g">'+B('p',"end('completed')",'Completed')+B('',"end('aborted')",'Aborted')+'</div><div style="height:110px"></div>';
  h+='<div class="bot"><div>';
  if(U.pend){h+='<div class="mu" style="margin-bottom:6px">Reason for that '+(U.pend.k=='safe_stop'?'safe stop':'intervention')+'? (optional)</div><div class="g g3">'+['link_loss','obstacle','parking_blocked','other'].map(function(r){return B('ch',"reason('"+r+"')",r)}).join('')+B('ch',"U.pend=null;render()",'Skip')+'</div>'}
- else h+='<div class="g">'+B('',"inc('intervention')",'Intervention ('+calc(c).ni+')','Operator had to act')+B('',"inc('safe_stop')",'Safe stop ('+calc(c).ns+')','Vehicle stopped itself')+'</div>';
+ else h+='<div class="g">'+B('',"inc('intervention')",'Intervention ('+calc(c).ni+')','Operator had to act · key I')+B('',"inc('safe_stop')",'Safe stop ('+calc(c).ns+')','Vehicle stopped itself · key S')+'</div>';
  return h+'</div></div>'}
 function doneHTML(){var r=S.reqs[S.reqs.length-1],h='',k,d=U.view=='done'&&r;
  if(d){k=calc(r);h+='<h2>Request '+r.status+'</h2><div class="lg">'+r.id+' · '+r.type+' · '+r.src+'<br>w '+mm(k.w)+' sec · m '+mm(k.m)+' sec · m/w '+(k.w?(k.m/k.w).toFixed(2):'n/a')+'<br>Interventions '+k.ni+' · safe stops '+k.ns+' · handoffs '+k.nh+'</div><div class="mu">Saved in this browser. Export below, or start the next request.</div>'}
@@ -108,7 +109,7 @@ function doneHTML(){var r=S.reqs[S.reqs.length-1],h='',k,d=U.view=='done'&&r;
  return h+'<div style="margin-top:10px">'+B('p',"U.view='';render()",d?'Start new request':'Back')+'</div>'}
 function render(){var c=S.cur,h='';
  if(!c&&U.view){h=doneHTML()}else if(!c){var f=S.cfg;
-  h+='<h2>New request</h2><label>Recorded by</label><input id="by" value="'+f.by+'"><label>Request type</label>'+sel('ty',['dropoff_park','retrieval'],f.type)+'<label>Data source</label>'+sel('sr',['synthetic','test','real'],f.src)+'<label>Operator id (anonymized)</label><input id="op" value="'+f.op+'"><label>Venue type (optional)</label><input id="ve" value="'+f.venue+'"><label>Vehicle id (optional)</label><input id="vh" value="'+(f.veh||'')+'"><label>Pass type (optional)</label>'+sel('ps',['n/a','day','week','month','year','unknown'],f.pass||'n/a')+'<label>Distance, miles (optional)</label><input id="ds" type="number" step="0.1" min="0"><label>Visit notes (optional)</label><input id="vn"><div style="margin-top:12px"><button class="p" onclick="start()">Start request</button></div><div style="margin-top:8px">'+B('',"U.view='export';render()",'Export data ('+S.reqs.length+')')+'</div>';
+  h+='<h2>New request</h2><label>Recorded by</label><input id="by" value="'+f.by+'"><label>Request type</label>'+sel('ty',['dropoff_park','retrieval'],f.type)+'<label>Data source</label>'+sel('sr',['synthetic','test','real'],f.src)+'<label>Operator id (anonymized)</label><input id="op" value="'+f.op+'"><label>Venue type (optional)</label><input id="ve" value="'+f.venue+'"><label>Vehicle id (optional)</label><input id="vh" value="'+(f.veh||'')+'"><label>Pass type (optional)</label>'+sel('ps',['n/a','day','week','month','year','unknown'],f.pass||'n/a')+'<label>Distance, miles (optional)</label><input id="ds" type="number" step="0.1" min="0"><label>Visit notes (optional)</label><input id="vn"><div style="margin-top:12px"><div class="mu" style="margin-bottom:6px">Tap Start at the moment the customer tells the vehicle to park (drop-off), or asks for it back (retrieval).</div><button class="p" onclick="start()">Start request</button></div><div style="margin-top:8px">'+B('',"U.view='export';render()",'Export data ('+S.reqs.length+')')+'</div>';
   if(S.reqs.length){h+='<h2>Recorded requests</h2>';S.reqs.slice().reverse().forEach(function(r){var k=calc(r);h+='<div class="sm" style="margin-bottom:8px">'+r.id+' \u00b7 '+r.type+' \u00b7 '+r.src+' \u00b7 '+r.status+'<br>w '+mm(k.w)+' sec, m '+mm(k.m)+' sec, m/w '+(k.w?(k.m/k.w).toFixed(2):'')+', interventions '+k.ni+', safe stops '+k.ns+'</div>'})}
  }else h=run(c);
  document.getElementById('app').innerHTML=h;document.getElementById('ex').style.display=(!c&&U.view)?'block':'none';tick();if(!c&&U.view)exp()}
@@ -136,6 +137,8 @@ var TB=['visit','request','phase_event','operator_state_event','incident_event',
 function get1(t){var x=ccsv(build(t)),u=URL.createObjectURL(new Blob([x],{type:'text/csv'})),a=document.createElement('a');a.href=u;a.download='chip_'+(S.dev||'dev')+'_'+t+'_'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(function(){URL.revokeObjectURL(u)},1000)}
 function dl(all){var m=document.getElementById('dlm');try{if(all)TB.forEach(function(t,i){setTimeout(function(){get1(t)},i*400)});else get1(document.getElementById('tb').value);m.textContent='Download started. If nothing downloads, use Copy table.'}catch(e){m.textContent='Download is blocked here. Use Copy table.'}}
 function cp(){var a=document.getElementById('out'),b=document.getElementById('cpb');a.select();try{navigator.clipboard.writeText(a.value).then(function(){b.textContent='Copied'},function(){b.textContent='Select and copy'})}catch(e){b.textContent='Select and copy'}setTimeout(function(){b.textContent='Copy table'},2000)}
+document.addEventListener('keydown',function(e){var c=S.cur;if(!c||e.ctrlKey||e.metaKey||e.altKey)return;var t=e.target.tagName;if(t=='INPUT'||t=='TEXTAREA'||t=='SELECT')return;var k=e.key.toLowerCase(),P={'1':'attach','2':'departure','3':'transit','4':'arrival'};
+ if(P[k])phase(P[k]);else if(k=='c')op('occupied','attach','Connecting');else if(k=='w')op('supervising','','Watching only');else if(k=='d')op('occupied','planned_phase','Driving');else if(k=='p')op('occupied','issue','Driving: problem');else if(k=='i')inc('intervention');else if(k=='s')inc('safe_stop');else if(k=='f'&&cur('ph').p=='arrival')psearch();else if(k=='u')undo()});
 function clr(){var b=document.getElementById('clb');if(CL){S={reqs:[],cur:null,n:0,cfg:S.cfg};sv();CL=0;b.textContent='Clear all data';render()}else{CL=1;b.textContent='Tap again to delete everything'}}
 render();
 </script></body></html>
