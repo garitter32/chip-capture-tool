@@ -38,7 +38,7 @@ details{margin-top:14px}summary{padding:10px 0;font-weight:600}
 <div class="mu">Prototype v0.2. Occupied (m) = total operator time with attention fully on the vehicle: expected driving and parking work plus problems. Attach counts as occupied (confirmed by Chris). For a drop-off, the request clock starts when the customer tells the vehicle to park.</div>
 <div id="app"></div>
 <div id="ex" style="display:none"><h2>Export</h2>
-<select id="tb" onchange="exp()"><option>visit</option><option>request</option><option>phase_event</option><option>operator_state_event</option><option>incident_event</option><option>handoff_event</option></select>
+<select id="tb" onchange="exp()"><option>visit</option><option>request</option><option>phase_event</option><option>operator_state_event</option><option>incident_event</option><option>handoff_event</option><option>shift</option></select>
 <textarea id="out" class="sm" readonly rows="8" style="margin-top:8px"></textarea>
 <div class="g" style="margin-top:8px"><button onclick="dl(1)">Download all tables</button><button onclick="dl(0)">Download this table</button><button onclick="cp()" id="cpb">Copy table</button><button onclick="clr()" id="clb">Clear all data</button></div>
 <div class="mu" style="margin-top:6px">Downloads work on the hosted (GitHub) version. Where they are blocked, use Copy table and paste into a sheet. Export after every session: data stays in this browser until cleared.</div><div class="mu" id="dlm" style="margin-top:6px"></div></div>
@@ -103,13 +103,18 @@ function run(c){var p=cur('ph'),o=cur('ops'),h='',pi=0,ph=[['attach','Waiting fo
  if(U.pend){h+='<div class="mu" style="margin-bottom:6px">Reason for that '+(U.pend.k=='safe_stop'?'safe stop':'intervention')+'? (optional)</div><div class="g g3">'+['link_loss','obstacle','parking_blocked','other'].map(function(r){return B('ch',"reason('"+r+"')",r)}).join('')+B('ch',"U.pend=null;render()",'Skip')+'</div>'}
  else h+='<div class="g">'+B('',"inc('intervention')",'Intervention ('+calc(c).ni+')','Operator had to act · key I')+B('',"inc('safe_stop')",'Safe stop ('+calc(c).ns+')','Vehicle stopped itself · key S')+'</div>';
  return h+'</div></div>'}
+function shiftHTML(){var s=S.sh,h='<h2>Operator shift</h2>';
+ if(s)h+='<div class="lg">Shift open: '+(s.oid||'n/a')+' · '+s.src+' · started '+new Date(s.s).toLocaleTimeString()+'</div>'+B('',"shift(0)",'End shift');
+ else h+='<label>Operator id (anonymized)</label><input id="so" value="'+(S.cfg.op||'')+'">'+sel('ss',['synthetic','test','real'],S.cfg.src||'synthetic')+'<div style="margin-top:8px">'+B('',"shift(1)",'Start shift','Records paid time so idle hours can be measured')+'</div>';
+ return h}
+function shift(on){var t=now();if(on){if(!S.dev)S.dev=Math.random().toString(36).slice(2,6).toUpperCase();S.sn=(S.sn||0)+1;S.sh={id:'S-'+S.dev+'-'+S.sn,oid:document.getElementById('so').value,src:document.getElementById('ss').value,s:t,e:null}}else{S.sh.e=t;S.shifts=S.shifts||[];S.shifts.push(S.sh);S.sh=null}sv();render()}
 function doneHTML(){var r=S.reqs[S.reqs.length-1],h='',k,d=U.view=='done'&&r;
  if(d){k=calc(r);h+='<h2>Request '+r.status+'</h2><div class="lg">'+r.id+' · '+r.type+' · '+r.src+'<br>w '+mm(k.w)+' sec · m '+mm(k.m)+' sec · m/w '+(k.w?(k.m/k.w).toFixed(2):'n/a')+'<br>Interventions '+k.ni+' · safe stops '+k.ns+' · handoffs '+k.nh+'</div><div class="mu">Saved in this browser. Export below, or start the next request.</div>'}
  else h+='<h2>Export data</h2><div class="mu">'+S.reqs.length+' request(s) saved in this browser.</div>';
  return h+'<div style="margin-top:10px">'+B('p',"U.view='';render()",d?'Start new request':'Back')+'</div>'}
 function render(){var c=S.cur,h='';
  if(!c&&U.view){h=doneHTML()}else if(!c){var f=S.cfg;
-  h+='<h2>New request</h2><label>Recorded by</label><input id="by" value="'+f.by+'"><label>Request type</label>'+sel('ty',['dropoff_park','retrieval'],f.type)+'<label>Data source</label>'+sel('sr',['synthetic','test','real'],f.src)+'<label>Operator id (anonymized)</label><input id="op" value="'+f.op+'"><label>Venue type (optional)</label><input id="ve" value="'+f.venue+'"><label>Vehicle id (optional)</label><input id="vh" value="'+(f.veh||'')+'"><label>Pass type (optional)</label>'+sel('ps',['n/a','day','week','month','year','unknown'],f.pass||'n/a')+'<label>Distance, miles (optional)</label><input id="ds" type="number" step="0.1" min="0"><label>Visit notes (optional)</label><input id="vn"><div style="margin-top:12px"><div class="mu" style="margin-bottom:6px">Tap Start at the moment the customer tells the vehicle to park (drop-off), or asks for it back (retrieval).</div><button class="p" onclick="start()">Start request</button></div><div style="margin-top:8px">'+B('',"U.view='export';render()",'Export data ('+S.reqs.length+')')+'</div>';
+  h+=shiftHTML()+'<h2>New request</h2><label>Recorded by</label><input id="by" value="'+f.by+'"><label>Request type</label>'+sel('ty',['dropoff_park','retrieval'],f.type)+'<label>Data source</label>'+sel('sr',['synthetic','test','real'],f.src)+'<label>Operator id (anonymized)</label><input id="op" value="'+f.op+'"><label>Venue type (optional)</label><input id="ve" value="'+f.venue+'"><label>Vehicle id (optional)</label><input id="vh" value="'+(f.veh||'')+'"><label>Pass type (optional)</label>'+sel('ps',['n/a','day','week','month','year','unknown'],f.pass||'n/a')+'<label>Distance, miles (optional)</label><input id="ds" type="number" step="0.1" min="0"><label>Visit notes (optional)</label><input id="vn"><div style="margin-top:12px"><div class="mu" style="margin-bottom:6px">Tap Start at the moment the customer tells the vehicle to park (drop-off), or asks for it back (retrieval).</div><button class="p" onclick="start()">Start request</button></div><div style="margin-top:8px">'+B('',"U.view='export';render()",'Export data ('+S.reqs.length+')')+'</div>';
   if(S.reqs.length){h+='<h2>Recorded requests</h2>';S.reqs.slice().reverse().forEach(function(r){var k=calc(r);h+='<div class="sm" style="margin-bottom:8px">'+r.id+' \u00b7 '+r.type+' \u00b7 '+r.src+' \u00b7 '+r.status+'<br>w '+mm(k.w)+' sec, m '+mm(k.m)+' sec, m/w '+(k.w?(k.m/k.w).toFixed(2):'')+', interventions '+k.ni+', safe stops '+k.ns+'</div>'})}
  }else h=run(c);
  document.getElementById('app').innerHTML=h;document.getElementById('ex').style.display=(!c&&U.view)?'block':'none';tick();if(!c&&U.view)exp()}
@@ -129,16 +134,20 @@ function build(t){var R=S.reqs.concat(S.cur?[S.cur]:[]),rows=[],H;
  if(t=='operator_state_event'){H='request_id,state,occupied_reason,operator_load,operator_id,start_ts,end_ts';R.forEach(function(r){r.ops.forEach(function(o){rows.push([r.id,o.st,o.rs,o.ld,o.oid,iso(o.s),iso(o.e)])})})}
  if(t=='incident_event'){H='request_id,occurred_at,kind,phase,reason_code,note';R.forEach(function(r){r.inc.forEach(function(i){rows.push([r.id,iso(i.t),i.k,i.ph,i.rc,i.n])})})}
  if(t=='handoff_event'){H='request_id,occurred_at,from_operator_id,to_operator_id,vehicle_stationary,reason,note';R.forEach(function(r){r.ho.forEach(function(i){rows.push([r.id,iso(i.t),i.f,i.to,i.st,i.rs,i.n])})})}
+ if(t=='shift'){H='shift_id,operator_id,shift_start,shift_end,data_source,paid_sec,occupied_sec,supervising_sec,idle_sec,utilization';
+  (S.shifts||[]).concat(S.sh?[S.sh]:[]).forEach(function(s){var T=s.e||now(),oc=0,sp=0;
+   R.forEach(function(r){r.ops.forEach(function(o){if(o.oid==s.oid){var d=ov(o.s,o.e==null?now():o.e,s.s,T);if(o.st=='occupied')oc+=d;if(o.st=='supervising')sp+=d}})});
+   var pd=T-s.s;rows.push([s.id,s.oid,iso(s.s),iso(s.e),s.src,mm(pd),mm(oc),mm(sp),mm(pd-oc),pd?(oc/pd).toFixed(3):''])})}
  return{H:H,rows:rows}}
 function exp(){var b=build(document.getElementById('tb').value);document.getElementById('out').value=csv(b.H,b.rows)}
 function cq(v){v=v==null?'':String(v).replace(/[\r\n]+/g,' ').trim();if(v==='')v='n/a';return /[",]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
 function ccsv(b){return [b.H].concat(b.rows.map(function(r){return r.map(cq).join(',')})).join('\r\n')}
-var TB=['visit','request','phase_event','operator_state_event','incident_event','handoff_event'];
+var TB=['visit','request','phase_event','operator_state_event','incident_event','handoff_event','shift'];
 function get1(t){var x=ccsv(build(t)),u=URL.createObjectURL(new Blob([x],{type:'text/csv'})),a=document.createElement('a');a.href=u;a.download='chip_'+(S.dev||'dev')+'_'+t+'_'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(function(){URL.revokeObjectURL(u)},1000)}
 function dl(all){var m=document.getElementById('dlm');try{if(all)TB.forEach(function(t,i){setTimeout(function(){get1(t)},i*400)});else get1(document.getElementById('tb').value);m.textContent='Download started. If nothing downloads, use Copy table.'}catch(e){m.textContent='Download is blocked here. Use Copy table.'}}
 function cp(){var a=document.getElementById('out'),b=document.getElementById('cpb');a.select();try{navigator.clipboard.writeText(a.value).then(function(){b.textContent='Copied'},function(){b.textContent='Select and copy'})}catch(e){b.textContent='Select and copy'}setTimeout(function(){b.textContent='Copy table'},2000)}
 document.addEventListener('keydown',function(e){var c=S.cur;if(!c||e.ctrlKey||e.metaKey||e.altKey)return;var t=e.target.tagName;if(t=='INPUT'||t=='TEXTAREA'||t=='SELECT')return;var k=e.key.toLowerCase(),P={'1':'attach','2':'departure','3':'transit','4':'arrival'};
  if(P[k])phase(P[k]);else if(k=='c')op('occupied','attach','Connecting');else if(k=='w')op('supervising','','Watching only');else if(k=='d')op('occupied','planned_phase','Driving');else if(k=='p')op('occupied','issue','Driving: problem');else if(k=='i')inc('intervention');else if(k=='s')inc('safe_stop');else if(k=='f'&&cur('ph').p=='arrival')psearch();else if(k=='u')undo()});
-function clr(){var b=document.getElementById('clb');if(CL){S={reqs:[],cur:null,n:0,cfg:S.cfg};sv();CL=0;b.textContent='Clear all data';render()}else{CL=1;b.textContent='Tap again to delete everything'}}
+function clr(){var b=document.getElementById('clb');if(CL){S={reqs:[],cur:null,n:0,cfg:S.cfg,shifts:[],sh:null};sv();CL=0;b.textContent='Clear all data';render()}else{CL=1;b.textContent='Tap again to delete everything'}}
 render();
 </script></body></html>
